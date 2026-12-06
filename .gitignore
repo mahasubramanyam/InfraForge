@@ -1,0 +1,44 @@
+﻿# Terraform working files
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+.terraform.tfstate.lock.info
+crash.log
+crash.*.log
+
+# Generated infrastructure configuration
+ansible/inventory/hosts.ini
+puppet/data/common.yaml
+terraform/web02_ip.txt
+
+# Vagrant working files
+.vagrant/
+
+# Test output
+tests/results/*.csv
+
+# Local secrets
+.env
+.env.*
+!.env.example
+
+
+
+# Python generated files
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Private keys and certificates
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa
+id_ed25519
+# Local backup files
+*.backup
+*.pre-1.2

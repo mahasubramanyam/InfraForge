@@ -1,0 +1,84 @@
+# Managed by Puppet (module nagios).
+# Hosts and services are generated from Terraform-managed Hiera data.
+
+define command {
+    command_name if_check_host
+    command_line $USER1$/check_ping -H $HOSTADDRESS$ -w 3000.0,80% -c 5000.0,100% -p 1
+}
+
+define command {
+    command_name if_check_ssh
+    command_line $USER1$/check_ssh -H $HOSTADDRESS$
+}
+
+define command {
+    command_name if_check_http
+    command_line $USER1$/check_http -H $HOSTADDRESS$ -u /health -e 200
+}
+
+define command {
+    command_name if_check_haproxy
+    command_line $USER1$/check_haproxy_cluster -H $HOSTADDRESS$ -P 8404 -b web_back
+}
+
+define host {
+    name                  if-host
+    check_command         if_check_host
+    max_check_attempts    3
+    check_interval        1
+    retry_interval        1
+    check_period          24x7
+    notification_period   24x7
+    notification_interval 30
+    notification_options  d,r
+    contact_groups        admins
+    register              0
+}
+
+define service {
+    name                  if-service
+    max_check_attempts    3
+    check_interval        1
+    retry_interval        1
+    check_period          24x7
+    notification_period   24x7
+    notification_interval 30
+    notification_options  w,c,r
+    contact_groups        admins
+    register              0
+}
+
+<% @nodes.sort.each do |name, n| -%>
+define host {
+    use       if-host
+    host_name <%= name %>
+    alias     <%= name %> (<%= n['roles'].join(', ') %>)
+    address   <%= n['ip'] %>
+}
+
+define service {
+    use                 if-service
+    host_name           <%= name %>
+    service_description SSH
+    check_command       if_check_ssh
+}
+
+<% if n['roles'].include?('web') || n['roles'].include?('lb') -%>
+define service {
+    use                 if-service
+    host_name           <%= name %>
+    service_description HTTP
+    check_command       if_check_http
+}
+<% end -%>
+
+<% if n['roles'].include?('lb') -%>
+define service {
+    use                 if-service
+    host_name           <%= name %>
+    service_description HAProxy Cluster
+    check_command       if_check_haproxy
+}
+<% end -%>
+
+<% end -%>

@@ -1,0 +1,38 @@
+# Managed by Puppet (module haproxy). Backend list comes from Terraform via Hiera.
+global
+    log /dev/log local0
+    maxconn 2048
+    user haproxy
+    group haproxy
+    daemon
+    # Admin socket: used by Ansible to drain/enable servers during rolling updates
+    stats socket /run/haproxy/admin.sock mode 660 level admin
+    stats timeout 30s
+
+defaults
+    log     global
+    mode    http
+    option  httplog
+    timeout connect 5s
+    timeout client  30s
+    timeout server  30s
+
+frontend http_in
+    bind *:80
+    default_backend web_back
+
+backend web_back
+    balance roundrobin
+    option httpchk GET /health
+    http-check expect status 200
+    default-server inter 2s fall 2 rise 2
+<% @web_nodes.sort.each do |name, n| -%>
+    server <%= name %> <%= n['ip'] %>:80 check
+<% end -%>
+
+# Read by the Nagios cluster plugin (CSV at /stats;csv)
+listen stats
+    bind *:8404
+    stats enable
+    stats uri /stats
+    stats refresh 5s

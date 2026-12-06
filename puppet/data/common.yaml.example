@@ -1,0 +1,18 @@
+# Example only. Terraform generates common.yaml.
+infraforge::nodes:
+  puppet-master.lab.local:
+    ip: 192.168.56.10
+    roles:
+      - control
+      - monitor
+      - lb
+
+  puppet-agent.lab.local:
+    ip: 192.168.56.11
+    roles:
+      - web
+
+  web02.lab.local:
+    ip: 192.168.56.101
+    roles:
+      - web

@@ -1,0 +1,140 @@
+---
+# Zero-downtime rolling update: one web node at a time is verified to have a
+# healthy previous release, drained from HAProxy, updated, health-checked, and
+# re-enabled before the next node starts.
+# On failure, the previous release is restored, Nginx is reloaded, and the
+# backend is re-enabled; if rollback itself fails, that is reported explicitly.
+# serial: 1 + any_errors_fatal ensures subsequent nodes are never touched after
+# a failed update.
+- name: Rolling update
+  hosts: web
+  become: true
+  serial: 1
+  any_errors_fatal: true
+  vars:
+    lb_host: "{{ groups['lb'][0] }}"
+
+  tasks:
+    - name: Check current release symlink before draining
+      ansible.builtin.stat:
+        path: "{{ app_root }}/current"
+      register: pre_current
+
+    - name: Check current release health file before draining
+      ansible.builtin.stat:
+        path: "{{ app_root }}/current/health.txt"
+      register: pre_health
+
+    - name: Check current HTTP health endpoint before draining
+      ansible.builtin.uri:
+        url: "http://{{ ansible_host }}/health"
+        status_code: 200
+      register: pre_uri
+      failed_when: false
+
+    - name: Verify a healthy previous release exists before draining {{ inventory_hostname }}
+      ansible.builtin.assert:
+        that:
+          - pre_current.stat.exists | default(false)
+          - pre_current.stat.islnk | default(false)
+          - (pre_current.stat.lnk_source | default('')) | length > 0
+          - pre_health.stat.exists | default(false)
+          - pre_uri.status | default(0) == 200
+        fail_msg: >-
+          No healthy previous release found on {{ inventory_hostname }};
+          refusing to drain backend from HAProxy. Run deploy.yml first.
+
+    - name: Record verified previous release path
+      ansible.builtin.set_fact:
+        pre_release: "{{ pre_current.stat.lnk_source }}"
+
+    - name: Update one node safely
+      block:
+        - name: Drain {{ inventory_hostname }} from HAProxy
+          community.general.haproxy:
+            state: disabled
+            host: "{{ inventory_hostname }}"
+            backend: "{{ haproxy_backend }}"
+            socket: "{{ haproxy_socket }}"
+            wait: true
+            drain: true
+          delegate_to: "{{ lb_host }}"
+          become: true
+
+        - name: Install the new release
+          ansible.builtin.include_role:
+            name: webapp
+
+        - name: Reload nginx now if the release changed
+          ansible.builtin.meta: flush_handlers
+
+        - name: Verify the node is healthy before re-adding it
+          ansible.builtin.uri:
+            url: "http://{{ ansible_host }}/health"
+            status_code: 200
+          register: health
+          retries: 5
+          delay: 2
+          until: health.status == 200
+
+        - name: Re-add {{ inventory_hostname }} to HAProxy
+          community.general.haproxy:
+            state: enabled
+            host: "{{ inventory_hostname }}"
+            backend: "{{ haproxy_backend }}"
+            socket: "{{ haproxy_socket }}"
+            wait: true
+          delegate_to: "{{ lb_host }}"
+          become: true
+
+      rescue:
+        - name: Roll back to the previous healthy release and re-enable backend
+          block:
+            - name: Restore previous release symlink
+              ansible.builtin.file:
+                src: "{{ pre_release }}"
+                dest: "{{ app_root }}/current"
+                state: link
+                force: true
+
+            - name: Reload nginx after rollback
+              ansible.builtin.systemd:
+                name: nginx
+                state: reloaded
+
+            - name: Verify rolled-back release is healthy
+              ansible.builtin.uri:
+                url: "http://{{ ansible_host }}/health"
+                status_code: 200
+              register: rollback_health
+              retries: 5
+              delay: 2
+              until: rollback_health.status == 200
+          rescue:
+            - name: Record rollback failure
+              ansible.builtin.set_fact:
+                rollback_failed: true
+          always:
+            - name: Put {{ inventory_hostname }} back into HAProxy rotation
+              community.general.haproxy:
+                state: enabled
+                host: "{{ inventory_hostname }}"
+                backend: "{{ haproxy_backend }}"
+                socket: "{{ haproxy_socket }}"
+                wait: true
+              delegate_to: "{{ lb_host }}"
+              become: true
+              register: haproxy_reenable
+              failed_when: false
+
+        - name: Report rollback or HAProxy re-enable failure explicitly
+          ansible.builtin.fail:
+            msg: >-
+              CRITICAL: Release {{ app_version }} failed on {{ inventory_hostname }}
+              and rollback to {{ pre_release }} or HAProxy re-enable could not be completed.
+              Manual intervention required.
+          when: (rollback_failed | default(false)) or (haproxy_reenable is failed)
+
+        - name: Abort the rollout after successful rollback
+          ansible.builtin.fail:
+            msg: "Release {{ app_version }} failed its health check on {{ inventory_hostname }}; rolled back to {{ pre_release }} and re-enabled, remaining nodes untouched."

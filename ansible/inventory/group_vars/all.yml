@@ -1,0 +1,9 @@
+app_name: InfraForge
+app_version: "1.3"
+app_root: /var/www/infraforge
+haproxy_backend: web_back
+haproxy_socket: /run/haproxy/admin.sock
+puppet_server: puppet-master.lab.local
+puppet_runinterval: 60s     # short on purpose so drift correction is observable in tests
+puppet_bin: /opt/puppetlabs/bin/puppet
+break_health: false         # tests only: ship a release without health.txt

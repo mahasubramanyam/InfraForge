@@ -1,0 +1,140 @@
+---
+# Step 2 - Configure. Preserves the existing puppet-master and puppet-agent
+# identities, publishes Puppet code to the existing Puppet Server, ensures
+# puppet-agent is installed and configured, signs ONLY web02.lab.local when
+# pending, and applies catalogs across the 3-node cluster.
+
+- name: Common preparation on every node
+  hosts: all
+  become: true
+  tasks:
+    - name: Cluster name resolution from the Terraform-generated inventory
+      ansible.builtin.blockinfile:
+        path: /etc/hosts
+        marker: "# {mark} INFRAFORGE"
+        block: |
+          {% for h in groups['all'] %}
+          {{ hostvars[h].ansible_host }} {{ h }}
+          {% endfor %}
+
+    - name: Check whether Puppet agent binary is already installed
+      ansible.builtin.stat:
+        path: "{{ puppet_bin }}"
+      register: puppet_bin_stat
+
+    - name: Add the Puppet 8 apt repository when Puppet is not yet installed
+      ansible.builtin.apt:
+        deb: "https://apt.puppet.com/puppet8-release-{{ ansible_distribution_release }}.deb"
+        update_cache: true
+      when: not puppet_bin_stat.stat.exists
+
+- name: Publish Puppet code to the existing Puppet Server
+  hosts: control
+  become: true
+  tasks:
+    - name: Publish Puppet modules, manifests, and Hiera data
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../../puppet/"
+        dest: /etc/puppetlabs/code/environments/production/
+        mode: preserve
+        directory_mode: "0755"
+
+    - name: Ensure existing Puppet Server service is running and enabled
+      ansible.builtin.systemd:
+        name: puppetserver
+        state: started
+        enabled: true
+
+    - name: Wait until the Puppet Server accepts agents
+      ansible.builtin.wait_for:
+        host: 127.0.0.1
+        port: 8140
+        timeout: 240
+
+- name: Ensure Puppet agents are installed and configured
+  hosts: all
+  become: true
+  tasks:
+    - name: Ensure puppet-agent package is installed
+      ansible.builtin.apt:
+        name: puppet-agent
+        state: present
+
+    - name: Set certname only for the newly provisioned web02 node
+      community.general.ini_file:
+        path: /etc/puppetlabs/puppet/puppet.conf
+        section: main
+        option: certname
+        value: web02.lab.local
+        mode: "0644"
+      when: inventory_hostname == 'web02.lab.local'
+
+    - name: Configure existing Puppet server address and run interval
+      community.general.ini_file:
+        path: /etc/puppetlabs/puppet/puppet.conf
+        section: "{{ item.section }}"
+        option: "{{ item.option }}"
+        value: "{{ item.value }}"
+        mode: "0644"
+      loop:
+        - { section: main,  option: server,      value: "{{ puppet_server }}" }
+        - { section: agent, option: runinterval, value: "{{ puppet_runinterval }}" }
+
+- name: Request certificate on web02.lab.local if not yet signed
+  hosts: web02.lab.local
+  become: true
+  tasks:
+    - name: Check if web02.lab.local already has a signed certificate
+      ansible.builtin.stat:
+        path: /etc/puppetlabs/puppet/ssl/certs/web02.lab.local.pem
+      register: web02_cert
+
+    - name: Submit certificate signing request for web02.lab.local
+      ansible.builtin.command: "{{ puppet_bin }} agent --test --waitforcert 0"
+      register: web02_csr
+      failed_when: false
+      changed_when: true
+      when: not web02_cert.stat.exists
+
+- name: Sign pending certificate ONLY for web02.lab.local
+  hosts: control
+  become: true
+  tasks:
+    - name: Inspect Puppet CA certificate list
+      ansible.builtin.command: /opt/puppetlabs/bin/puppetserver ca list --format json
+      register: ca_list_raw
+      changed_when: false
+
+    - name: Sign certificate for web02.lab.local when pending
+      ansible.builtin.command: /opt/puppetlabs/bin/puppetserver ca sign --certname web02.lab.local
+      when: >
+        (ca_list_raw.stdout | from_json).requested | default([])
+        | selectattr('name', 'equalto', 'web02.lab.local')
+        | list | length > 0
+
+- name: Apply Puppet catalogs and enable the agent service
+  hosts: all
+  become: true
+  tasks:
+    - name: Apply Puppet catalog
+      ansible.builtin.command: "{{ puppet_bin }} agent --test --detailed-exitcodes"
+      register: puppet_run
+      changed_when: puppet_run.rc == 2
+      failed_when: puppet_run.rc not in [0, 2]
+      retries: 2
+      delay: 5
+      until: puppet_run.rc in [0, 2]
+
+    - name: Keep the Puppet agent service running and enabled
+      ansible.builtin.systemd:
+        name: puppet
+        state: started
+        enabled: true
+
+- name: Next steps
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Print Nagios UI setup reminder
+      ansible.builtin.debug:
+        msg: "Nagios UI: set a password with  sudo htdigest -c /etc/nagios4/htdigest.users Nagios4 nagiosadmin  on puppet-master.lab.local"

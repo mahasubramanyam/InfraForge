@@ -1,0 +1,388 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ app_name }} | Operations Dashboard</title>
+<style>
+:root {
+  --bg:#080e1b;--sidebar:#0c1525;--panel:#101b2e;
+  --panel2:#15243a;--border:#253650;--text:#edf3ff;
+  --muted:#91a2bd;--blue:#62a5ff;--green:#42d6a4;
+  --red:#ff7474;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);
+font-family:Inter,Segoe UI,Arial,sans-serif}
+a{color:inherit;text-decoration:none}
+.layout{display:flex;min-height:100vh}
+.sidebar{
+ width:245px;background:var(--sidebar);border-right:1px solid var(--border);
+ position:fixed;inset:0 auto 0 0;padding:25px 16px;z-index:5;
+ display:flex;flex-direction:column
+}
+.brand{display:flex;align-items:center;gap:12px;padding:0 8px 30px;
+ font-size:20px;font-weight:800}
+.logo{width:39px;height:39px;border-radius:12px;
+ display:grid;place-items:center;background:linear-gradient(135deg,#347eea,#61c7ff);
+ font-size:23px}
+.brand small{display:block;color:var(--muted);font-size:9px;
+ letter-spacing:1.7px;margin-top:3px}
+.nav-label{color:#71839f;font-size:10px;letter-spacing:1.8px;
+ padding:12px 11px 9px}
+.nav a{display:flex;align-items:center;gap:12px;padding:12px;
+ border-radius:9px;color:var(--muted);font-size:13px;margin:3px 0}
+.nav a:hover,.nav a.active{background:#172943;color:#80b7ff}
+.nav-icon{width:20px;text-align:center;font-size:16px}
+.sidebar-bottom{margin-top:auto;border-top:1px solid var(--border);
+ padding:18px 10px 0;color:var(--muted);font-size:11px;line-height:1.8}
+.main{margin-left:245px;width:calc(100% - 245px);min-width:0}
+.topbar{height:70px;border-bottom:1px solid var(--border);
+ display:flex;align-items:center;justify-content:space-between;
+ padding:0 35px;background:#0b1423;position:sticky;top:0;z-index:4}
+.topbar-title{font-size:13px;color:var(--muted)}
+.topbar-right{font-size:12px;color:var(--muted)}
+.content{max-width:1450px;margin:auto;padding:34px}
+section{scroll-margin-top:90px}
+.eyebrow{font-size:10px;letter-spacing:2px;color:var(--blue);font-weight:800}
+h1{font-size:32px;letter-spacing:-1px;margin:9px 0}
+.subtitle{color:var(--muted);font-size:13px;line-height:1.7}
+.section-title{font-size:17px;font-weight:700;margin:32px 0 15px}
+.hero{display:flex;align-items:center;justify-content:space-between;gap:20px}
+.release{font-size:11px;color:var(--muted);border:1px solid var(--border);
+ padding:9px 12px;border-radius:8px;white-space:nowrap}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.card{background:var(--panel);border:1px solid var(--border);
+ border-radius:12px;padding:19px;min-width:0}
+.card-label{font-size:10px;color:var(--muted);letter-spacing:1px}
+.card-value{font-size:23px;font-weight:750;margin:12px 0 5px}
+.card-note{font-size:11px;color:var(--muted);line-height:1.6}
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:15px}
+.health-card{border-color:#285b4c}
+.health-line{display:flex;align-items:center;gap:9px;margin-top:13px;
+ font-size:13px;font-weight:700}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--muted)}
+.dot.good{background:var(--green);box-shadow:0 0 10px #42d6a466}
+.dot.bad{background:var(--red)}
+.health-result{font-size:12px;color:var(--muted);margin-top:10px;
+ overflow-wrap:anywhere;line-height:1.7}
+.refresh{margin-top:12px;border:1px solid var(--border);background:#172943;
+ color:#b9d5ff;padding:8px 12px;border-radius:7px;cursor:pointer}
+.refresh:hover{background:#203b60}
+.topology{background:var(--panel);border:1px solid var(--border);
+ border-radius:13px;padding:22px}
+.flow{display:flex;align-items:center;justify-content:center;gap:15px}
+.node{flex:1;min-width:0;text-align:center;background:var(--panel2);
+ border:1px solid #30445f;border-radius:10px;padding:18px 10px}
+.node strong{display:block;font-size:13px;margin:8px 0}
+.node span{display:block;color:var(--muted);font-size:11px;line-height:1.7}
+.arrow{color:var(--blue);font-size:22px}
+.backends{display:flex;gap:14px;margin-top:15px}
+.backend{border-color:#28624f}
+.backend .ip{color:var(--green)}
+.center-arrow{text-align:center;color:var(--blue);padding:12px}
+.tool-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.tool-name{font-size:17px;font-weight:750;margin:10px 0}
+.tool-desc{color:var(--muted);font-size:12px;line-height:1.7;min-height:60px}
+.tool-link{display:inline-block;margin-top:13px;color:var(--blue);
+ font-size:12px;font-weight:700}
+.tool-link:hover{text-decoration:underline}
+.detail{font-size:12px;color:var(--muted);line-height:2}
+.detail strong{color:var(--text)}
+footer{border-top:1px solid var(--border);padding:22px 34px;
+ color:var(--muted);font-size:11px;display:flex;justify-content:space-between;
+ gap:12px;flex-wrap:wrap}
+@media(max-width:1050px){
+ .sidebar{width:205px}.main{margin-left:205px;width:calc(100% - 205px)}
+ .grid{grid-template-columns:repeat(2,1fr)}
+ .tool-grid{grid-template-columns:1fr 1fr}
+}
+@media(max-width:700px){
+ .sidebar{position:relative;width:100%;height:auto;padding:12px}
+ .layout{display:block}.brand{padding-bottom:12px}
+ .nav{display:flex;overflow-x:auto}.nav-label,.sidebar-bottom{display:none}
+ .nav a{white-space:nowrap;padding:9px}
+ .main{margin:0;width:100%}.topbar{height:55px;padding:0 17px}
+ .content{padding:23px 16px}.hero{align-items:flex-start;flex-direction:column}
+ .two-col,.tool-grid{grid-template-columns:1fr}
+ .flow{flex-direction:column}.node{width:100%}
+ .arrow{transform:rotate(90deg)}.backends{flex-direction:column}
+ footer{padding:20px 16px}
+}
+@media(max-width:420px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="layout">
+
+<aside class="sidebar">
+  <div class="brand">
+    <div class="logo">I</div>
+    <div>InfraForge<small>OPERATIONS PLATFORM</small></div>
+  </div>
+
+  <div class="nav-label">WORKSPACE</div>
+  <nav class="nav">
+    <a class="active" href="#overview"><span class="nav-icon">▦</span>Overview</a>
+    <a href="#architecture"><span class="nav-icon">⌘</span>Architecture</a>
+    <a href="#servers"><span class="nav-icon">▣</span>Servers</a>
+    <a href="#loadbalancer"><span class="nav-icon">⇄</span>Load Balancer</a>
+    <a href="#monitoring"><span class="nav-icon">◉</span>Monitoring</a>
+    <a href="#automation"><span class="nav-icon">⚙</span>Automation</a>
+  </nav>
+
+  <div class="sidebar-bottom">
+    <strong>InfraForge Lab</strong><br>
+    Automated Web Hosting<br>
+    Release {{ app_version }}
+  </div>
+</aside>
+
+<div class="main">
+<header class="topbar">
+  <div class="topbar-title">Infrastructure / Operations Dashboard</div>
+  <div class="topbar-right">DEVOPS LAB &nbsp; · &nbsp; RELEASE {{ app_version }}</div>
+</header>
+
+<main class="content">
+
+<section id="overview">
+  <div class="hero">
+    <div>
+      <div class="eyebrow">INFRASTRUCTURE CONTROL CENTER</div>
+      <h1>Platform overview</h1>
+      <p class="subtitle">Monitor your web hosting environment, inspect the architecture
+      and access the infrastructure management tools.</p>
+    </div>
+    <div class="release">Application release {{ app_version }}</div>
+  </div>
+
+  <div class="section-title">Infrastructure at a glance</div>
+  <div class="grid">
+    <div class="card">
+      <div class="card-label">WEB BACKENDS</div>
+      <div class="card-value">02</div>
+      <div class="card-note">Configured Nginx servers</div>
+    </div>
+    <div class="card">
+      <div class="card-label">LOAD BALANCER</div>
+      <div class="card-value">HAProxy</div>
+      <div class="card-note">HTTP traffic distribution · Port 80</div>
+    </div>
+    <div class="card">
+      <div class="card-label">CONFIGURATION</div>
+      <div class="card-value">Puppet</div>
+      <div class="card-note">Master-agent configuration management</div>
+    </div>
+    <div class="card">
+      <div class="card-label">MONITORING</div>
+      <div class="card-value">Nagios</div>
+      <div class="card-note">Host and service monitoring</div>
+    </div>
+  </div>
+
+  <div class="section-title">Latest backend health check</div>
+  <div class="card health-card">
+    <div class="card-label">LIVE CHECK THROUGH HAPROXY</div>
+    <div class="health-line">
+      <span class="dot" id="health-dot"></span>
+      <span id="health-status">Checking application...</span>
+    </div>
+    <div class="health-result" id="health-result">
+      Contacting the existing /health endpoint...
+    </div>
+    <button class="refresh" id="refresh-health" type="button">↻ Check now</button>
+    <div class="card-note" style="margin-top:12px">
+      This check reports the backend that answered this request. It does not independently
+      verify both backend servers.
+    </div>
+  </div>
+</section>
+
+<section id="architecture">
+  <div class="section-title">Infrastructure architecture</div>
+  <div class="topology">
+    <div class="flow">
+      <div class="node">
+        <div>🌐</div><strong>Incoming traffic</strong>
+        <span>HTTP · Port 80</span>
+      </div>
+      <div class="arrow">→</div>
+      <div class="node">
+        <div>⚖️</div><strong>HAProxy</strong>
+        <span>192.168.56.10</span>
+        <span>Load balancing</span>
+      </div>
+    </div>
+    <div class="center-arrow">↓</div>
+    <div class="backends">
+      <div class="node backend">
+        <div>▣</div><strong>Backend 01</strong>
+        <span>puppet-agent.lab.local</span>
+        <span class="ip">192.168.56.11</span>
+        <span>Nginx · Puppet Agent</span>
+      </div>
+      <div class="node backend">
+        <div>▣</div><strong>Backend 02</strong>
+        <span>web02.lab.local</span>
+        <span class="ip">192.168.56.12</span>
+        <span>Nginx · Puppet Agent</span>
+      </div>
+    </div>
+    <div class="card-note" style="margin-top:18px">
+      The master VM also hosts Puppet Server, Ansible control, HAProxy and Nagios.
+      The backend tier has two web servers; the master remains a shared dependency.
+    </div>
+  </div>
+</section>
+
+<section id="servers">
+  <div class="section-title">Server inventory</div>
+  <div class="two-col">
+    <div class="card">
+      <div class="card-label">BACKEND NODE 01</div>
+      <div class="card-value" style="font-size:18px">puppet-agent</div>
+      <div class="detail">
+        Hostname: <strong>puppet-agent.lab.local</strong><br>
+        IP address: <strong>192.168.56.11</strong><br>
+        Web service: <strong>Nginx</strong><br>
+        Configuration: <strong>Puppet Agent</strong>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-label">BACKEND NODE 02</div>
+      <div class="card-value" style="font-size:18px">web02</div>
+      <div class="detail">
+        Hostname: <strong>web02.lab.local</strong><br>
+        IP address: <strong>192.168.56.12</strong><br>
+        Web service: <strong>Nginx</strong><br>
+        Configuration: <strong>Puppet Agent</strong>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="loadbalancer">
+  <div class="section-title">Load balancer</div>
+  <div class="card">
+    <div class="card-value" style="font-size:19px">HAProxy</div>
+    <p class="subtitle">Receives incoming HTTP requests and distributes traffic
+    across the configured backend web servers.</p>
+    <div class="detail">
+      Frontend address: <strong>192.168.56.10:80</strong><br>
+      Backend pool: <strong>web_back</strong><br>
+      Backend nodes: <strong>2</strong>
+    </div>
+    <a class="tool-link" href="http://192.168.56.10:8404/stats" target="_blank" rel="noopener">
+      Open HAProxy statistics ↗
+    </a>
+  </div>
+</section>
+
+<section id="monitoring">
+  <div class="section-title">Monitoring and observability</div>
+  <div class="card">
+    <div class="card-value" style="font-size:19px">Nagios</div>
+    <p class="subtitle">Open the monitoring interface to inspect configured hosts,
+    services, alerts and availability information.</p>
+    <a class="tool-link"
+       href="http://192.168.56.10:8080/nagios4/cgi-bin/tac.cgi"
+       target="_blank"
+       rel="noopener">
+      Open Nagios Tactical Overview ↗
+    </a>
+  </div>
+</section>
+
+<section id="automation">
+  <div class="section-title">Automation and configuration</div>
+  <div class="tool-grid">
+    <div class="card">
+      <div class="card-label">INFRASTRUCTURE AS CODE</div>
+      <div class="tool-name">Terraform</div>
+      <div class="tool-desc">Defines and provisions the infrastructure resources
+      used by the lab.</div>
+    </div>
+    <div class="card">
+      <div class="card-label">CONFIGURATION MANAGEMENT</div>
+      <div class="tool-name">Puppet</div>
+      <div class="tool-desc">Maintains the desired configuration across the
+      master and agent nodes.</div>
+    </div>
+    <div class="card">
+      <div class="card-label">APPLICATION DEPLOYMENT</div>
+      <div class="tool-name">Ansible</div>
+      <div class="tool-desc">Automates web application deployment and release
+      activation on both backend nodes.</div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="section-title">Request information</div>
+  <div class="card">
+    <div class="card-label">THIS PAGE WAS SERVED BY</div>
+    <div class="card-value" style="font-size:18px">{{ inventory_hostname }}</div>
+    <div class="card-note">Release {{ app_version }} · Refresh to observe
+    backend selection through HAProxy.</div>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <span>© 2026 InfraForge · Automated Web Hosting Platform</span>
+  <span>Release {{ app_version }}</span>
+</footer>
+</div>
+</div>
+
+<script>
+const healthStatus = document.getElementById("health-status");
+const healthResult = document.getElementById("health-result");
+const healthDot = document.getElementById("health-dot");
+const refreshButton = document.getElementById("refresh-health");
+
+async function checkHealth() {
+  healthStatus.textContent = "Checking...";
+  healthDot.className = "dot";
+
+  try {
+    const response = await fetch("/health", {
+      cache: "no-store",
+      headers: {"Accept": "text/plain"}
+    });
+
+    const result = (await response.text()).trim();
+
+    if (!response.ok || !result.startsWith("OK")) {
+      throw new Error(result || "Health check failed");
+    }
+
+    healthStatus.textContent = "Application responding";
+    healthDot.className = "dot good";
+    healthResult.textContent = result + " · Last checked: " +
+      new Date().toLocaleTimeString();
+  } catch (error) {
+    healthStatus.textContent = "Health check unavailable";
+    healthDot.className = "dot bad";
+    healthResult.textContent = error.message;
+  }
+}
+
+refreshButton.addEventListener("click", checkHealth);
+checkHealth();
+setInterval(checkHealth, 10000);
+
+const navLinks = document.querySelectorAll(".nav a");
+navLinks.forEach(link => {
+  link.addEventListener("click", () => {
+    navLinks.forEach(item => item.classList.remove("active"));
+    link.classList.add("active");
+  });
+});
+</script>
+</body>
+</html>

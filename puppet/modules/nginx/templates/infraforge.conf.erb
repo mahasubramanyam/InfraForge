@@ -1,0 +1,20 @@
+# Managed by Puppet (module nginx) - manual edits are reverted.
+server {
+    listen 80 default_server;
+    server_name _;
+
+    root /var/www/infraforge/current;
+    index index.html;
+
+    add_header X-Served-By "<%= @facts['networking']['hostname'] %>" always;
+
+    # Health page used by HAProxy and Nagios. 503 until a release with health.txt is live.
+    location = /health {
+        default_type text/plain;
+        try_files /health.txt =503;
+    }
+
+    location / {
+        try_files $uri $uri/ =404;
+    }
+}

@@ -1,0 +1,37 @@
+---
+# Atomic release: new directory per version, then flip the "current" symlink.
+- name: Remember the live release (for rollback)
+  ansible.builtin.stat:
+    path: "{{ app_root }}/current"
+  register: webapp_current
+
+- name: Store previous release path
+  ansible.builtin.set_fact:
+    previous_release: "{{ webapp_current.stat.lnk_source | default('') if webapp_current.stat.islnk | default(false) else '' }}"
+
+- name: Release directory
+  ansible.builtin.file:
+    path: "{{ app_root }}/releases/{{ app_version }}"
+    state: directory
+    mode: "0755"
+
+- name: Application page
+  ansible.builtin.template:
+    src: index.html.j2
+    dest: "{{ app_root }}/releases/{{ app_version }}/index.html"
+    mode: "0644"
+
+- name: Health file (what HAProxy/Nagios probe through /health)
+  ansible.builtin.copy:
+    content: "OK {{ app_version }} {{ inventory_hostname }}\n"
+    dest: "{{ app_root }}/releases/{{ app_version }}/health.txt"
+    mode: "0644"
+  when: not (break_health | bool)
+
+- name: Activate the release
+  ansible.builtin.file:
+    src: "{{ app_root }}/releases/{{ app_version }}"
+    dest: "{{ app_root }}/current"
+    state: link
+    force: true
+  notify: reload nginx
